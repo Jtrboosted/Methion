@@ -5534,13 +5534,7 @@ local function setupAutoPrestige(parentTab)
             if not inst then return false end
             local actualName = normalizedNpcName(inst.Name)
             local expectedName = normalizedNpcName(npcName)
-            if actualName == expectedName then return true end
-            if expectedName == "securityguard" then
-                return actualName == "corruptpolice"
-                    or actualName == "corruptpoliceofficer"
-                    or actualName == "policecorrupt"
-            end
-            return false
+            return actualName == expectedName
         end
 
         local function isAliveCandidate(npc)
@@ -6260,7 +6254,7 @@ local function setupAutoPrestige(parentTab)
     end
     local function prestigeKillNPC(npcName, offsetZ, offsetY)
         local npc
-        local targetLabel = npcName == "Security Guard" and "Security Guard / Corrupt Police" or tostring(npcName)
+        local targetLabel = tostring(npcName)
         local deadline = tick() + 12
         while AP.Enabled and tick() < deadline do
             npc = findAliveAutoNPC(npcName)
@@ -6288,10 +6282,7 @@ local function setupAutoPrestige(parentTab)
             if not target or loggedDeadNPCs[target] then return end
             loggedDeadNPCs[target] = true
             local rawName = tostring(target.Name or npcName)
-            local normalizedName = string.lower(rawName):gsub("[^%w]", "")
-            if normalizedName == "corruptpolice" or normalizedName == "corruptpoliceofficer" or normalizedName == "policecorrupt" then
-                rawName = "Corrupt Police"
-            elseif normalizedName == "securityguard" then
+            if string.lower(rawName):gsub("[^%w]", "") == "securityguard" then
                 rawName = "Security Guard"
             end
             table.insert(killedNPCs, rawName)
@@ -6792,7 +6783,7 @@ local function setupAutoPrestige(parentTab)
         for _, entry in ipairs(STORY_NPCS) do
             if not AP.Enabled then return false end
             if quests[entry.quest] and entry.quest ~= completedObjective then
-                setStatus(entry.npc == "Security Guard" and "Killing Security Guards / Corrupt Police" or ("Killing " .. entry.npc))
+                setStatus("Killing " .. entry.npc)
                 local storyRewardsBefore = storyRewardSnapshot()
                 local storyKilledNPCs = {}
                 local completionPulseAtStart = tonumber(AP.StorylineQuestCompletionPulse) or 0
@@ -6873,11 +6864,10 @@ local function setupAutoPrestige(parentTab)
                     end
 
                     local nowQuests = autoQuests()
-                    if not nowQuests[entry.quest] then
-                        break
+                    local targetFinished, noMoreGuards, killedThisCall = false, false, nil
+                    if nowQuests[entry.quest] then
+                        targetFinished, noMoreGuards, killedThisCall = prestigeKillNPC(entry.npc, entry.offZ, entry.offY)
                     end
-
-                    local targetFinished, noMoreGuards, killedThisCall = prestigeKillNPC(entry.npc, entry.offZ, entry.offY)
                     if type(killedThisCall) == "table" then
                         for _, killedName in ipairs(killedThisCall) do
                             table.insert(storyKilledNPCs, tostring(killedName))
@@ -6898,9 +6888,8 @@ local function setupAutoPrestige(parentTab)
                     local completionMarkerFired = completionPulse > completionPulseAtStart
                         and tick() - completionPulse <= 6
                     local questRemovedFromHUD = false
-                    if targetFinished and refreshedQuests[entry.quest] ~= true and not completionMarkerFired then
-
-                        local confirmUntil = tick() + 0.7
+                    if refreshedQuests[entry.quest] ~= true and not completionMarkerFired then
+                        local confirmUntil = tick() + 0.9
                         repeat
                             task.wait(0.12)
                             refreshedQuests = autoQuests()
@@ -6908,17 +6897,17 @@ local function setupAutoPrestige(parentTab)
                         until refreshedQuests[entry.quest] == true or tick() >= confirmUntil or not AP.Enabled
                         questRemovedFromHUD = refreshedQuests[entry.quest] ~= true
                     end
-                    local securitySweepFinished = entry.npc == "Security Guard" and targetFinished and noMoreGuards
+                    local securityGuardObjective = entry.quest == "Help Giorno by Defeating Security Guards"
                     local ordinaryTargetFinished = entry.npc ~= "Security Guard" and targetFinished
                     local diavoloDefeatConfirmed = entry.npc == "Diavolo"
                         and targetFinished == true and #storyKilledNPCs > 0
                     local objectiveFinished
                     if entry.npc == "Diavolo" then
-
                         objectiveFinished = diavoloDefeatConfirmed
-                    else
+                    elseif securityGuardObjective then
                         objectiveFinished = questRemovedFromHUD or completionMarkerFired
-                            or securitySweepFinished or ordinaryTargetFinished
+                    else
+                        objectiveFinished = questRemovedFromHUD or completionMarkerFired or ordinaryTargetFinished
                     end
 
                     if objectiveFinished then
@@ -16494,8 +16483,8 @@ do
         Callback = function()
             _G.__MethionShowQuestCompleted({
                 quest = "Help Giorno by Defeating Security Guards",
-                killed = "Security Guard, Corrupt Police",
-                kill_count = 2,
+                killed = "Security Guard",
+                kill_count = 1,
                 xp = 250,
                 money = 500,
                 gems = 1,
